@@ -1,5 +1,5 @@
 #include <iostream>
-#include "output.h"
+#include "../src/output.h"
 
 using namespace std;
 

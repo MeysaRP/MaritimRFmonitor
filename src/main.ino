@@ -53,6 +53,7 @@ void tampilkanStatus(StatusJamming status) {
 
 void setup() {
     Serial.begin(BAUD_RATE);
+    Serial.setTimeout(100);
 
     pinMode(LED_HIJAU, OUTPUT);
     pinMode(LED_MERAH, OUTPUT);
@@ -103,9 +104,8 @@ void loop() {
         !sinyalDiterima ||
         millis() - waktuSinyalTerakhir >= BATAS_WAKTU_SINYAL
     ) {
-        matikanSemuaLED();
-
         if (!statusMenungguDitampilkan) {
+            matikanSemuaLED();
             Serial.println("Menunggu Sinyal...");
             tampilkanMenungguSinyal();
             statusMenungguDitampilkan = true;

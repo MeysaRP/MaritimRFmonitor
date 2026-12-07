@@ -1,19 +1,78 @@
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+#include <cstring>
 #include "display.h"
 
+namespace {
+const uint8_t SCREEN_WIDTH = 128;
+const uint8_t SCREEN_HEIGHT = 64;
+const int8_t OLED_RESET = -1;
+const uint8_t OLED_ADDRESS = 0x3C;
+const int OLED_SDA = 21;
+const int OLED_SCL = 22;
+
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+bool displaySiap = false;
+}
+
 void mulaiDisplay() {
-    // Inisialisasi OLED akan ditambahkan setelah model layar diketahui.
+    Wire.begin(OLED_SDA, OLED_SCL);
+
+    if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDRESS)) {
+        Serial.println("Peringatan: OLED SSD1306 (0x3C) tidak terdeteksi.");
+        displaySiap = false;
+        return;
+    }
+
+    displaySiap = true;
+    display.clearDisplay();
+    display.setTextSize(1);
+    display.setTextColor(SSD1306_WHITE);
+    display.setTextWrap(true);
+    display.display();
 }
 
 void tampilkanPesan(const char* baris1, const char* baris2) {
-    // Fungsi tampilan OLED akan diimplementasikan setelah pustaka ditentukan.
-    Serial.println(baris1);
-
-    if (baris2[0] != '\0') {
-        Serial.println(baris2);
+    if (!displaySiap) {
+        return;
     }
+
+    display.clearDisplay();
+    display.setTextSize(1);
+    display.setTextColor(SSD1306_WHITE);
+    display.setTextWrap(true);
+
+    display.setCursor(0, 0);
+    display.println("MaritimRFmonitor");
+    display.drawFastHLine(0, 11, SCREEN_WIDTH, SSD1306_WHITE);
+
+    if (baris1 != nullptr && baris1[0] != '\0') {
+        display.setCursor(0, 20);
+        display.println(baris1);
+    }
+
+    if (baris2 != nullptr && baris2[0] != '\0') {
+        display.setCursor(0, 36);
+        display.println(baris2);
+    }
+
+    display.display();
 }
 
 void tampilkanStatusOLED(const char* pesan) {
+    if (pesan == nullptr) {
+        return;
+    }
+
+    const char* prefixPeringatan = "PERINGATAN: ";
+    const size_t panjangPrefix = 12;
+
+    if (std::strncmp(pesan, prefixPeringatan, panjangPrefix) == 0) {
+        tampilkanPesan("PERINGATAN:", pesan + panjangPrefix);
+        return;
+    }
+
     tampilkanPesan(pesan);
 }
 

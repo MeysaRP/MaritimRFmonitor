@@ -1,4 +1,6 @@
 #include <iostream>
+#include <cassert>
+#include <cstring>
 #include "../src/output.h"
 
 using namespace std;
@@ -24,25 +26,33 @@ int main() {
     garis();
     cout << RESET;
 
+    const char* pesanNormal = pesanStatus(NORMAL);
     cout << "\n" << GREEN << BOLD
          << "[01] NORMAL\n"
          << RESET;
-    cout << "     " << pesanStatus(NORMAL) << "\n";
+    cout << "     " << pesanNormal << "\n";
+    assert(strcmp(pesanNormal, "Status: Aman") == 0);
 
+    const char* pesanConstant = pesanStatus(CONSTANT_JAMMING);
     cout << "\n" << RED << BOLD
          << "[02] CONSTANT JAMMING\n"
          << RESET;
-    cout << "     " << pesanStatus(CONSTANT_JAMMING) << "\n";
+    cout << "     " << pesanConstant << "\n";
+    assert(strcmp(pesanConstant, "PERINGATAN: Constant Jamming") == 0);
 
+    const char* pesanPeriodic = pesanStatus(PERIODIC_JAMMING);
     cout << "\n" << YELLOW << BOLD
          << "[03] PERIODIC JAMMING\n"
          << RESET;
-    cout << "     " << pesanStatus(PERIODIC_JAMMING) << "\n";
+    cout << "     " << pesanPeriodic << "\n";
+    assert(strcmp(pesanPeriodic, "PERINGATAN: Periodic Jamming") == 0);
 
+    const char* pesanUnknown = pesanStatus(STATUS_TIDAK_DIKENAL);
     cout << "\n" << CYAN << BOLD
          << "[04] UNKNOWN STATUS\n"
          << RESET;
-    cout << "     " << pesanStatus(STATUS_TIDAK_DIKENAL) << "\n";
+    cout << "     " << pesanUnknown << "\n";
+    assert(strcmp(pesanUnknown, "Status tidak dikenal") == 0);
 
     cout << "\n";
     garis();

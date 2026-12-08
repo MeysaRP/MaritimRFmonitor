@@ -1,4 +1,5 @@
 #include <iostream>
+#include <cassert>
 #include "../src/led.h"
 
 using namespace std;
@@ -50,9 +51,16 @@ int main() {
     cout << RESET;
 
     tampilkanStatus("[01] NORMAL", normal);
+    assert(normal.hijau && !normal.merah && !normal.kuning);
+
     tampilkanStatus("[02] CONSTANT JAMMING", constant);
+    assert(!constant.hijau && constant.merah && !constant.kuning);
+
     tampilkanStatus("[03] PERIODIC JAMMING", periodic);
+    assert(!periodic.hijau && !periodic.merah && periodic.kuning);
+
     tampilkanStatus("[04] UNKNOWN", unknown);
+    assert(!unknown.hijau && !unknown.merah && !unknown.kuning);
 
     cout << "\n";
     garis();

@@ -22,12 +22,14 @@ void matikanSemuaLED() {
     digitalWrite(LED_KUNING, LOW);
 }
 
-void aturLED(StatusJamming status) {
-    StatusLED led = indikatorLED(static_cast<int>(status));
+StatusLED aturLED(StatusJamming status) {
+    StatusLED led = indikatorLED(status);
 
     digitalWrite(LED_HIJAU, led.hijau ? HIGH : LOW);
     digitalWrite(LED_MERAH, led.merah ? HIGH : LOW);
     digitalWrite(LED_KUNING, led.kuning ? HIGH : LOW);
+
+    return led;
 }
 
 void tampilkanStatus(StatusJamming status) {
@@ -35,9 +37,7 @@ void tampilkanStatus(StatusJamming status) {
 
     Serial.println(pesan);
     tampilkanStatusOLED(pesan);
-    aturLED(status);
-
-    StatusLED led = indikatorLED(static_cast<int>(status));
+    StatusLED led = aturLED(status);
 
     Serial.print("LED Hijau: ");
     Serial.println(led.hijau ? "ON" : "OFF");

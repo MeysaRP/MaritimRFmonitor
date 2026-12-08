@@ -76,6 +76,15 @@ int main() {
     assert(sedangMenungguSinyal);
     tampilkanHasil("Watchdog aktif setelah 5 detik");
 
+    cout << "\n" << GREEN << BOLD
+         << "  [TEST 05] PEMULIHAN SINYAL\n" << RESET;
+    terimaSinyal(7000);
+    assert(!sedangMenungguSinyal);
+    assert(waktuTerakhirDiterima == 7000);
+    periksaWatchdog(11999);
+    assert(!sedangMenungguSinyal);
+    tampilkanHasil("Status kembali aktif dan waktu diperbarui");
+
     cout << "\n";
     garis();
     cout << GREEN << BOLD

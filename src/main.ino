@@ -65,8 +65,8 @@ void setup() {
 
     statusMenungguDitampilkan = true;
 
-    Serial.println("=== MaritimRFmonitor ===");
-    Serial.println("Visualisasi Status Jamming");
+    Serial.println("=== PBLIF3-PC06 - Jamming Visualizer ===");
+    Serial.println("MaritimRFmonitor | Visualisasi Status Jamming");
     Serial.println("Menunggu data klasifikasi...");
     Serial.println("Kirim: Normal, Constant Jamming, atau Periodic Jamming");
     Serial.println("------------------------");

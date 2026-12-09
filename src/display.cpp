@@ -1,3 +1,4 @@
+
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
@@ -16,6 +17,7 @@ Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 bool displaySiap = false;
 }
 
+// Inisialisasi OLED
 void mulaiDisplay() {
     Wire.begin(OLED_SDA, OLED_SCL);
 
@@ -29,37 +31,51 @@ void mulaiDisplay() {
     display.clearDisplay();
     display.setTextSize(1);
     display.setTextColor(SSD1306_WHITE);
-    display.setTextWrap(true);
+    display.setTextWrap(false);
     display.display();
 }
 
+// Menampilkan header dan pesan pada OLED
 void tampilkanPesan(const char* baris1, const char* baris2) {
     if (!displaySiap) {
         return;
     }
 
     display.clearDisplay();
-    display.setTextSize(1);
     display.setTextColor(SSD1306_WHITE);
-    display.setTextWrap(true);
+    display.setTextWrap(false);
+
+    // Header identitas kelompok
+    display.setTextSize(1);
 
     display.setCursor(0, 0);
-    display.println("MaritimRFmonitor");
-    display.drawFastHLine(0, 11, SCREEN_WIDTH, SSD1306_WHITE);
+    display.println("PBLIF3-PC06");
 
+    // Nama perangkat
+    display.setCursor(0, 10);
+    display.println("SPEKTRUM MARITIM");
+
+    // Garis pemisah
+    display.drawFastHLine(
+        0, 19, SCREEN_WIDTH, SSD1306_WHITE
+    );
+
+    // Pesan baris pertama
     if (baris1 != nullptr && baris1[0] != '\0') {
-        display.setCursor(0, 20);
+        display.setCursor(0, 25);
         display.println(baris1);
     }
 
+    // Pesan baris kedua
     if (baris2 != nullptr && baris2[0] != '\0') {
-        display.setCursor(0, 36);
+        display.setCursor(0, 42);
         display.println(baris2);
     }
 
     display.display();
 }
 
+// Menampilkan status hasil klasifikasi
 void tampilkanStatusOLED(const char* pesan) {
     if (pesan == nullptr) {
         return;
@@ -68,14 +84,22 @@ void tampilkanStatusOLED(const char* pesan) {
     const char* prefixPeringatan = "PERINGATAN: ";
     const size_t panjangPrefix = 12;
 
-    if (std::strncmp(pesan, prefixPeringatan, panjangPrefix) == 0) {
-        tampilkanPesan("PERINGATAN:", pesan + panjangPrefix);
+    if (std::strncmp(
+        pesan,
+        prefixPeringatan,
+        panjangPrefix
+    ) == 0) {
+        tampilkanPesan(
+            "PERINGATAN:",
+            pesan + panjangPrefix
+        );
         return;
     }
 
     tampilkanPesan(pesan);
 }
 
+// Menampilkan kondisi ketika tidak ada data masuk
 void tampilkanMenungguSinyal() {
-    tampilkanPesan("Menunggu Sinyal...");
+    tampilkanPesan("Menunggu Sinyal...", nullptr);
 }

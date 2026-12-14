@@ -1,3 +1,4 @@
+
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
@@ -171,6 +172,7 @@ void mulaiDisplay() {
     display.setTextSize(1);
     display.setTextColor(SSD1306_WHITE);
     display.setTextWrap(false);
+    display.setTextWrap(false);
     display.display();
 }
 
@@ -301,6 +303,7 @@ void tampilkanPesan(const char* baris1, const char* baris2) {
     layarAktif = LAYAR_PESAN_KUSTOM;
 }
 
+// Menampilkan status hasil klasifikasi
 void tampilkanStatusOLED(const char* pesan) {
     if (pesan == nullptr) {
         return;
@@ -324,8 +327,15 @@ void tampilkanStatusOLED(const char* pesan) {
     const char* prefixPeringatan = "PERINGATAN: ";
     const size_t panjangPrefix = std::strlen(prefixPeringatan);
 
-    if (std::strncmp(pesan, prefixPeringatan, panjangPrefix) == 0) {
-        tampilkanPesan("PERINGATAN:", pesan + panjangPrefix);
+    if (std::strncmp(
+        pesan,
+        prefixPeringatan,
+        panjangPrefix
+    ) == 0) {
+        tampilkanPesan(
+            "PERINGATAN:",
+            pesan + panjangPrefix
+        );
         return;
     }
 

@@ -15,6 +15,7 @@ const int OLED_SDA = 21;
 const int OLED_SCL = 22;
 
 const char* HEADER_UTAMA = "SPEKTRUM MARITIM";
+const char* HEADER_NORMAL = "PEMANTAUAN SPEKTRUM";
 const char* FOOTER_NORMAL = "VHF Ch: 16 AIS: OK";
 const char* FOOTER_MENUNGGU = "VHF Ch: 16 AIS: -";
 
@@ -115,10 +116,10 @@ void tampilkanTeksBerkataTengah(
     }
 }
 
-void gambarHeaderNormal() {
+void gambarHeaderNormal(const char* judul = HEADER_UTAMA) {
     display.setFont(nullptr);
     display.setTextSize(1);
-    tampilkanTeksTengah(HEADER_UTAMA, 4, SSD1306_WHITE);
+    tampilkanTeksTengah(judul, 4, SSD1306_WHITE);
     display.drawFastHLine(0, 14, SCREEN_WIDTH, SSD1306_WHITE);
 }
 
@@ -182,7 +183,7 @@ void tampilkanNormalOLED() {
     }
 
     siapkanCanvas();
-    gambarHeaderNormal();
+    gambarHeaderNormal(HEADER_NORMAL);
 
     // Sejajarkan ikon kapal (24px) + jarak (10px) + teks NORMAL/Status: Aman (72px) = 106px agar simetris
     const int16_t jarakIkonTeks = 10;

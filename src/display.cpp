@@ -183,7 +183,7 @@ void tampilkanNormalOLED() {
     }
 
     siapkanCanvas();
-    gambarHeaderNormal(HEADER_NORMAL);
+    gambarHeaderPeringatan(HEADER_NORMAL);
 
     // Sejajarkan ikon kapal (24px) + jarak (10px) + teks NORMAL/Status: Aman (72px) = 106px agar simetris
     const int16_t jarakIkonTeks = 10;

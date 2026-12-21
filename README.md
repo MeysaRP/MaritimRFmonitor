@@ -221,67 +221,78 @@ Seluruh library utama dideklarasikan pada `lib_deps` di [platformio.ini](platfor
 
 ## 13. Pemetaan Status ke OLED dan LED
 
-Berdasarkan implementasi pada [output.cpp](src/output.cpp), [display.cpp](src/display.cpp), [led.cpp](src/led.cpp), dan [main.ino](src/main.ino):
+Berdasarkan implementasi pada [src/output.cpp](src/output.cpp), [src/display.cpp](src/display.cpp), [src/led.cpp](src/led.cpp), dan [src/main.ino](src/main.ino), berikut pemetaan lengkap kondisi sistem terhadap tampilan OLED SSD1306 (`128x64`, alamat I2C `0x3C`, `SDA = GPIO 21`, `SCL = GPIO 22`), ketiga indikator LED, dan keluaran Serial Monitor:
 
-| Kondisi / Input Serial | Tampilan OLED (128x64) | LED Hijau (GPIO 25) | LED Merah (GPIO 26) | LED Kuning (GPIO 27) | Output Serial Monitor |
-|---|---|---|---|---|---|
-| Awal menyala / Timeout >= 5 detik | Baris 1: `Menunggu Sinyal...` | `OFF` | `OFF` | `OFF` | `Menunggu Sinyal...` |
-| `Normal` | Baris 1: `Status: Aman` | **`ON`** | `OFF` | `OFF` | `Status: Aman` + status LED |
-| `Constant Jamming` | Baris 1: `PERINGATAN:`<br>Baris 2: `Constant Jamming` | `OFF` | **`ON`** | `OFF` | `PERINGATAN: Constant Jamming` + status LED |
-| `Periodic Jamming` | Baris 1: `PERINGATAN:`<br>Baris 2: `Periodic Jamming` | `OFF` | `OFF` | **`ON`** | `PERINGATAN: Periodic Jamming` + status LED |
-| Baris kosong (`""` / spasi saja) | Tidak berubah | Tidak berubah | Tidak berubah | Tidak berubah | *(diabaikan tanpa pesan)* |
-| Label tidak dikenal | Tidak berubah | Tidak berubah | Tidak berubah | Tidak berubah | `Data tidak dikenal, diabaikan.` |
+| Kondisi / Input Serial | Header OLED (`y = 0..15`, Zona Kuning) | Konten Utama & Footer OLED (`y = 16..63`, Zona Biru/Cyan) | LED Hijau (`GPIO 25`) | LED Merah (`GPIO 26`) | LED Kuning (`GPIO 27`) | Output Serial Monitor |
+|---|---|---|---|---|---|---|
+| Awal menyala (`setup()`) / Timeout `>= 5 detik` | `SPEKTRUM MARITIM` (teks menyala di atas latar hitam + garis pemisah `y = 14`) | Konten: `MENUNGGU SINYAL...` & `Belum ada data`<br>Footer: `VHF Ch: 16 AIS: -` | `OFF` | `OFF` | `OFF` | Saat timeout: `Menunggu Sinyal...` |
+| `Normal` | Pita kuning penuh dengan teks hitam: `PEMANTAUAN SPEKTRUM` | Konten: Ikon kapal `24x20` px + `NORMAL` & `Status: Aman`<br>Footer: `VHF Ch: 16 AIS: OK` | **`ON`** | `OFF` | `OFF` | `Status: Aman` + status ON/OFF ketiga LED |
+| `Constant Jamming` | Pita kuning penuh dengan teks hitam: `PERINGATAN BAHAYA` | Konten: `CONSTANT JAMMING` & `Status: Gangguan`<br>Footer: `VHF Ch: 16 AIS: Terganggu` | `OFF` | **`ON`** | `OFF` | `PERINGATAN: Constant Jamming` + status ON/OFF ketiga LED |
+| `Periodic Jamming` | Pita kuning penuh dengan teks hitam: `PERINGATAN WASPADA` | Konten: `PERIODIC JAMMING` & `Status: Gangguan Berkala`<br>Footer: `VHF Ch: 16 AIS: Terganggu` | `OFF` | `OFF` | **`ON`** | `PERINGATAN: Periodic Jamming` + status ON/OFF ketiga LED |
+| Baris kosong (`""` / spasi saja) | Tidak berubah | Tidak berubah | Tidak berubah | Tidak berubah | Tidak berubah | *(diabaikan tanpa pesan)* |
+| Pesan melebihi `63` karakter (`BARIS_OVERFLOW`) | Tidak berubah | Tidak berubah | Tidak berubah | Tidak berubah | Tidak berubah | `Data terlalu panjang, diabaikan.` |
+| Label tidak dikenal | Tidak berubah | Tidak berubah | Tidak berubah | Tidak berubah | Tidak berubah | `Data tidak dikenal, diabaikan.` |
 
-> Catatan tampilan OLED: pada [display.cpp](src/display.cpp), bagian atas layar menampilkan header `MaritimRFmonitor` dengan garis pemisah horizontal, sedangkan pesan status untuk `PERINGATAN: Constant Jamming` dan `PERINGATAN: Periodic Jamming` dipecah pada kata `PERINGATAN:` menjadi 2 baris agar tidak terpotong di tengah kata pada lebar layar 128 piksel.
+Catatan implementasi visualisasi:
+- **Anti-kedip (*anti-flicker*):** [src/display.cpp](src/display.cpp) menyimpan status layar aktif pada variabel `layarAktif`, sehingga OLED tidak menjalankan `clearDisplay()` dan `display.display()` berulang kali apabila label yang diterima sama dengan tampilan yang sudah aktif.
+- **Keterbacaan layar `128x64`:** Posisi teks rata tengah dihitung otomatis menggunakan `display.getTextBounds()`. Teks panjang (`Status: Gangguan Berkala` dan `VHF Ch: 16 AIS: Terganggu`) menggunakan font `Org_01` (`Fonts/Org_01.h`) agar muat utuh dalam lebar 128 piksel, sedangkan footer dipisahkan oleh garis horizontal di `y = 51`.
+- **Kontrol LED eksklusif:** Fungsi *overload* `indikatorLED(StatusJamming)` dan `indikatorLED(int)` pada [src/led.cpp](src/led.cpp) memastikan hanya satu LED aktif dalam satu waktu, sedangkan `aturLED()` di [src/main.ino](src/main.ino) menulis level `HIGH`/`LOW` secara eksplisit ke ketiga pin (`STATUS_TIDAK_DIKENAL` mematikan seluruh LED).
 
 ---
 
 ## 14. Mekanisme Watchdog
 
-Logika watchdog pada [main.ino](src/main.ino) bekerja sebagai berikut:
-- Konstanta timeout ditetapkan sebesar `BATAS_WAKTU_SINYAL = 5000` (5 detik).
-- Saat pertama kali menyala (`setup()`), `sinyalDiterima = false`, seluruh LED dimatikan, dan OLED menampilkan `Menunggu Sinyal...`.
-- Setiap kali **salah satu dari tiga label valid** (`Normal`, `Constant Jamming`, atau `Periodic Jamming`) diterima:
-  - `waktuSinyalTerakhir = millis()` diperbarui.
-  - `sinyalDiterima = true` dan `statusMenungguDitampilkan = false`.
-- Data kosong maupun label tidak dikenal **tidak** memperbarui `waktuSinyalTerakhir`.
-- Jika `millis() - waktuSinyalTerakhir >= 5000` tanpa menerima label valid baru:
-  - Watchdog aktif (`statusMenungguDitampilkan` berubah menjadi `true` agar pembaruan hanya dieksekusi satu kali saat transisi).
-  - Ketiga LED dimatikan (`matikanSemuaLED()`).
-  - Serial mencetak `Menunggu Sinyal...` dan OLED menampilkan `Menunggu Sinyal...`.
-- Ketika label valid baru kembali dikirim melalui USB Serial setelah watchdog aktif, perangkat langsung keluar dari kondisi menunggu dan memperbarui OLED serta LED sesuai label baru.
+Mekanisme watchdog pada [src/main.ino](src/main.ino) bekerja sebagai **watchdog sinyal lunak (*software signal timeout*)** berbasis `millis()` untuk mendeteksi terhentinya aliran data valid dari laptop/PC (bukan *hardware reset* `esp_task_wdt`):
+
+1. **Konstanta dan status awal:** Batas waktu ditetapkan `BATAS_WAKTU_SINYAL = 5000` (`5000 ms` / 5 detik). Saat `setup()` berjalan, `sinyalDiterima` bernilai `false`, seluruh LED dimatikan (`matikanSemuaLED()`), OLED menampilkan halaman menunggu (`tampilkanMenungguSinyal()`), dan `statusMenungguDitampilkan` diatur `true`.
+2. **Saat label valid diterima di `loop()`:** Hanya label `Normal`, `Constant Jamming`, atau `Periodic Jamming` yang memicu:
+   - Pembaruan `waktuSinyalTerakhir = millis()`.
+   - Penetapan `sinyalDiterima = true` dan `statusMenungguDitampilkan = false`.
+   - Pembaruan tampilan OLED, LED, dan Serial melalui `tampilkanStatus(...)`.
+3. **Input tidak valid tidak mereset timer:** Baris kosong, pesan *overflow* (`> 63` karakter), maupun label tidak dikenal tidak memperbarui `waktuSinyalTerakhir`.
+4. **Aktivasi kondisi menunggu (`>= 5 detik`):** Apabila `!sinyalDiterima || millis() - waktuSinyalTerakhir >= BATAS_WAKTU_SINYAL` terpenuhi dan `!statusMenungguDitampilkan`:
+   - Ketiga LED dimatikan melalui `matikanSemuaLED()`.
+   - Serial Monitor mencetak `Menunggu Sinyal...`.
+   - OLED menampilkan halaman `MENUNGGU SINYAL...` (`tampilkanMenungguSinyal()`).
+   - `statusMenungguDitampilkan` diubah menjadi `true` agar pembaruan kondisi menunggu hanya dijalankan satu kali saat transisi.
+5. **Pemulihan otomatis:** Begitu label valid baru kembali diterima melalui USB Serial setelah watchdog aktif, perangkat langsung keluar dari mode menunggu dan memperbarui OLED, LED, serta Serial sesuai label terbaru.
 
 ---
 
 ## 15. Cara Menjalankan Pengujian Serial USB
 
 ### A. Pengujian Manual via Serial Monitor (PlatformIO / Terminal Serial)
-1. Upload firmware ke ESP32 dan buka Serial Monitor pada baud rate `115200` dengan akhiran baris **LF (`\n`)** atau **CRLF (`\r\n`)**.
-2. Pastikan pesan pembuka tampil dan ketiga LED mati:
+1. Upload firmware ke ESP32 DOIT DevKit V1, lalu buka Serial Monitor pada baud rate `115200` dengan akhiran baris **LF (`\n`)** atau **CRLF (`\r\n`)**:
+   ```powershell
+   pio device monitor --port COM3 --baud 115200
+   ```
+2. Pastikan pesan pembuka berikut tampil pada Serial Monitor dan seluruh LED mati:
    ```text
    === PBLIF3-PC06 - Jamming Visualizer ===
    MaritimRFmonitor | Visualisasi Status Jamming
    Menunggu data klasifikasi...
    Kirim: Normal, Constant Jamming, atau Periodic Jamming
+   ------------------------
    ```
-3. Kirim secara bertahap dan amati Serial Monitor, OLED, serta LED:
-   - Kirim `Normal` → LED Hijau menyala, OLED tampil `Status: Aman`.
-   - Kirim `Constant Jamming` → LED Merah menyala, OLED tampil `PERINGATAN:` / `Constant Jamming`.
-   - Kirim `Periodic Jamming` → LED Kuning menyala, OLED tampil `PERINGATAN:` / `Periodic Jamming`.
-   - Kirim baris kosong (tekan Enter / spasi lalu Enter) → diabaikan, status aktif tidak berubah dan timer watchdog tidak ter-reset.
-   - Kirim `Tes Salah` atau `normal` → Serial mencetak `Data tidak dikenal, diabaikan.`, status aktif tidak berubah, watchdog tidak ter-reset.
-   - Kirim beberapa label valid berulang-ulang dengan jeda `< 5 detik` → status berganti responsif tanpa memicu timeout.
-   - Hentikan pengiriman selama `>= 5 detik` → semua LED mati, Serial dan OLED menampilkan `Menunggu Sinyal...`.
-   - Kirim kembali `Normal` setelah watchdog aktif → LED Hijau menyala kembali dan OLED menampilkan `Status: Aman`.
+3. Kirim input uji secara bertahap dan amati Serial Monitor, OLED, serta LED:
+   - Kirim `Normal` → LED Hijau (`GPIO 25`) menyala; OLED menampilkan header `PEMANTAUAN SPEKTRUM`, ikon kapal, `NORMAL`, `Status: Aman`, dan footer `VHF Ch: 16 AIS: OK`.
+   - Kirim `Constant Jamming` → LED Merah (`GPIO 26`) menyala; OLED menampilkan header `PERINGATAN BAHAYA`, `CONSTANT JAMMING`, `Status: Gangguan`, dan footer `VHF Ch: 16 AIS: Terganggu`.
+   - Kirim `Periodic Jamming` → LED Kuning (`GPIO 27`) menyala; OLED menampilkan header `PERINGATAN WASPADA`, `PERIODIC JAMMING`, `Status: Gangguan Berkala`, dan footer `VHF Ch: 16 AIS: Terganggu`.
+   - Kirim baris kosong (Enter atau spasi saja) → diabaikan tanpa mengubah status OLED/LED dan tanpa me-reset timer watchdog.
+   - Kirim label tidak dikenal (misalnya `Jamming Acak` atau `normal`) → Serial mencetak `Data tidak dikenal, diabaikan.`, status aktif tetap bertahan, dan watchdog tidak ter-reset.
+   - Kirim teks lebih dari `63` karakter → Serial mencetak `Data terlalu panjang, diabaikan.`, status aktif tetap bertahan.
+   - Hentikan pengiriman selama `>= 5 detik` → seluruh LED padam, Serial mencetak `Menunggu Sinyal...`, dan OLED menampilkan header `SPEKTRUM MARITIM`, `MENUNGGU SINYAL...`, `Belum ada data`, serta footer `VHF Ch: 16 AIS: -`.
+   - Kirim kembali salah satu label valid setelah timeout → OLED dan LED langsung pulih mengikuti label baru.
 
 ### B. Pengujian Terotomasi ke Port Serial ESP32 (`tests/test_serial_usb.py`)
-Setelah board ESP32 terhubung (misalnya pada `COM3`):
+Pastikan ESP32 terhubung pada port serial aktif (misalnya `COM3`) dan `pyserial` tersedia (lingkungan Python PlatformIO sudah menyertakan `pyserial`):
 ```powershell
 & "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" tests/test_serial_usb.py --port COM3 --uji-watchdog
 ```
+Skrip ini mengirimkan rangkaian uji `Normal`, `Constant Jamming`, `Periodic Jamming`, baris kosong, spasi saja, `Jamming Acak`, pengiriman berulang, serta jeda 6 detik + pemulihan `Normal` saat opsi `--uji-watchdog` diberikan.
 
-### C. Kompilasi Unit Test Logika (Desktop C++)
-Jika compiler `g++` tersedia di komputer Anda:
+### C. Pengujian Unit Logika di Desktop C++ (`tests/*.cpp`)
+Jika compiler C++ desktop (`g++`) tersedia pada sistem, keempat unit test dapat dikompilasi dan dijalankan dengan perintah berikut:
 ```powershell
 g++ -std=c++17 tests/test_input.cpp src/input.cpp src/output.cpp -o test_input.exe; .\test_input.exe
 g++ -std=c++17 tests/test_output.cpp src/output.cpp -o test_output.exe; .\test_output.exe
@@ -293,42 +304,46 @@ g++ -std=c++17 tests/test_watchdog.cpp -o test_watchdog.exe; .\test_watchdog.exe
 
 ## 16. Tabel Pengujian dan Hasil Pengujian
 
-> Status di bawah memisahkan secara jujur pengujian perangkat lunak/kompilasi yang **sudah dijalankan** dengan pengujian hardware fisik yang **baru disiapkan dan belum dilakukan langsung pada perangkat fisik**.
+> Seluruh hasil di bawah ini dipisahkan secara objektif antara verifikasi yang **benar-benar telah dijalankan dan dapat dibuktikan** dengan pengujian yang **belum dieksekusi langsung** pada lingkungan ini.
 
 ### A. Pengujian Build & Kompilasi Firmware
 | No | Jenis Pengujian | Lingkungan | Hasil Teramati |
 |---|---|---|---|
-| 1 | Build firmware PlatformIO (`pio run` untuk `esp32doit-devkit-v1`) | PlatformIO Core 6.2.0 (`espressif32`) | **LULUS (`SUCCESS`)** — RAM `6.7%`, Flash `23.0%`, menghasilkan `firmware.bin` tanpa error. |
+| 1 | Build firmware PlatformIO (`pio run` untuk `esp32doit-devkit-v1`) | PlatformIO Core `6.2.0` (`espressif32 @ 7.1.3`, `framework-arduinoespressif32`) | **LULUS (`SUCCESS`)** — kompilasi berhasil tanpa error; penggunaan memori `RAM: 6.7%` (`22104` dari `327680` bytes) dan `Flash: 23.2%` (`303961` dari `1310720` bytes), menghasilkan `firmware.bin`. |
 
 ### B. Unit Test Logika (`tests/*.cpp`)
-| No | Berkas Uji | Cakupan Pengujian | Status Saat Ini |
+| No | Berkas Uji | Cakupan Pengujian | Status Eksekusi Saat Ini |
 |---|---|---|---|
-| 1 | [tests/test_input.cpp](tests/test_input.cpp) | Penerimaan `Normal`, `Constant Jamming`, `Periodic Jamming`, `\r\n`, data kosong, label tidak dikenal, data parsial tanpa `\n`, pengiriman berulang, dan overflow buffer | **Disiapkan** *(belum dijalankan di mesin ini karena compiler `g++`/`clang++` belum terpasang di `PATH`)* |
-| 2 | [tests/test_output.cpp](tests/test_output.cpp) | Pemetaan enum `StatusJamming` ke string pesan | **Disiapkan** *(belum dijalankan di mesin ini karena `g++` tidak tersedia di `PATH`)* |
-| 3 | [tests/test_led.cpp](tests/test_led.cpp) | Pemetaan `indikatorLED()` untuk 4 kondisi | **Disiapkan** *(belum dijalankan di mesin ini karena `g++` tidak tersedia di `PATH`)* |
-| 4 | [tests/test_watchdog.cpp](tests/test_watchdog.cpp) | Simulasi logika watchdog 5 detik dan pemulihan sinyal | **Disiapkan** *(belum dijalankan di mesin ini; logika simulasi di file test terpisah dari `main.ino`)* |
+| 1 | [tests/test_input.cpp](tests/test_input.cpp) | Penerimaan `Normal`, `Constant Jamming`, `Periodic Jamming`, `\r\n`, data kosong, label tidak dikenal, data parsial tanpa `\n`, pengiriman berulang, dan proteksi *overflow* (`> 63` karakter) dengan `assert` | **Belum Dieksekusi** *(compiler C++ desktop seperti `g++`/`clang++` belum terpasang pada lingkungan ini; kode uji sudah tersedia dan siap dijalankan)* |
+| 2 | [tests/test_output.cpp](tests/test_output.cpp) | Pemetaan enum `StatusJamming` ke string pesan melalui `pesanStatus()` dengan `assert(strcmp(...) == 0)` | **Belum Dieksekusi** *(compiler C++ desktop tidak tersedia pada lingkungan ini)* |
+| 3 | [tests/test_led.cpp](tests/test_led.cpp) | Pemetaan `indikatorLED()` untuk 4 kondisi (`0`, `1`, `2`, `99`) dengan `assert` | **Belum Dieksekusi** *(compiler C++ desktop tidak tersedia pada lingkungan ini)* |
+| 4 | [tests/test_watchdog.cpp](tests/test_watchdog.cpp) | Simulasi logika timeout `5000 ms` (kondisi awal, sinyal masuk, sebelum 5 detik, tepat/setelah 5 detik, dan pemulihan sinyal) dengan `assert` | **Belum Dieksekusi** *(compiler C++ desktop tidak tersedia; logika pada file uji masih berupa simulasi lokal terpisah dari `src/main.ino`)* |
 
 ### C. Pengujian Fungsional Perangkat Keras & Serial USB
-| No | Skenario Pengujian | Ekspektasi Sistem | Status Saat Ini |
+| No | Skenario Pengujian | Ekspektasi Sistem | Status Pengujian Langsung |
 |---|---|---|---|
-| 1 | Pengiriman label `Normal` via USB Serial (`115200`) | OLED: `Status: Aman`; LED Hijau (GPIO 25) ON; Merah & Kuning OFF | **Belum Diuji Secara Fisik** *(membutuhkan hardware ESP32 + OLED + LED)* |
-| 2 | Pengiriman label `Constant Jamming` via USB Serial | OLED: `PERINGATAN:` / `Constant Jamming`; LED Merah (GPIO 26) ON; Hijau & Kuning OFF | **Belum Diuji Secara Fisik** *(membutuhkan hardware)* |
-| 3 | Pengiriman label `Periodic Jamming` via USB Serial | OLED: `PERINGATAN:` / `Periodic Jamming`; LED Kuning (GPIO 27) ON; Hijau & Merah OFF | **Belum Diuji Secara Fisik** *(membutuhkan hardware)* |
-| 4 | Pengiriman data kosong (`\n` atau spasi) | Diabaikan, status aktif tidak berubah, watchdog tidak ter-reset | **Belum Diuji Secara Fisik** *(membutuhkan hardware)* |
-| 5 | Pengiriman label tidak dikenal | Serial cetak `Data tidak dikenal, diabaikan.`; watchdog tidak ter-reset | **Belum Diuji Secara Fisik** *(membutuhkan hardware)* |
-| 6 | Pengiriman data berulang + jeda timeout >= 5 detik + pemulihan | Status berganti tiap kiriman valid; setelah 5 detik tanpa data valid semua LED mati dan OLED tampil `Menunggu Sinyal...`; kembali aktif saat label valid dikirim lagi | **Belum Diuji Secara Fisik** *(membutuhkan hardware)* |
+| 1 | Pengiriman label `Normal` via USB Serial (`115200`) | OLED: header `PEMANTAUAN SPEKTRUM`, ikon kapal, `NORMAL`, `Status: Aman`, footer `VHF Ch: 16 AIS: OK`; LED Hijau (`GPIO 25`) `ON`; Merah & Kuning `OFF` | **Belum Dieksekusi Langsung di Sesi Ini** *(memerlukan koneksi langsung ke hardware ESP32 + OLED + LED)* |
+| 2 | Pengiriman label `Constant Jamming` via USB Serial | OLED: header `PERINGATAN BAHAYA`, `CONSTANT JAMMING`, `Status: Gangguan`, footer `VHF Ch: 16 AIS: Terganggu`; LED Merah (`GPIO 26`) `ON`; Hijau & Kuning `OFF` | **Belum Dieksekusi Langsung di Sesi Ini** |
+| 3 | Pengiriman label `Periodic Jamming` via USB Serial | OLED: header `PERINGATAN WASPADA`, `PERIODIC JAMMING`, `Status: Gangguan Berkala`, footer `VHF Ch: 16 AIS: Terganggu`; LED Kuning (`GPIO 27`) `ON`; Hijau & Merah `OFF` | **Belum Dieksekusi Langsung di Sesi Ini** |
+| 4 | Pengiriman data kosong (`\n` atau spasi) | Diabaikan tanpa pesan; OLED, LED, dan timer watchdog tidak berubah | **Belum Dieksekusi Langsung di Sesi Ini** |
+| 5 | Pengiriman pesan `> 63` karakter | Serial mencetak `Data terlalu panjang, diabaikan.`; status aktif dan timer watchdog tidak berubah | **Belum Dieksekusi Langsung di Sesi Ini** |
+| 6 | Pengiriman label tidak dikenal | Serial mencetak `Data tidak dikenal, diabaikan.`; status aktif dan timer watchdog tidak berubah | **Belum Dieksekusi Langsung di Sesi Ini** |
+| 7 | Jeda tanpa data valid `>= 5 detik` dan pemulihan sinyal | Setelah 5 detik: ketiga LED mati, Serial mencetak `Menunggu Sinyal...`, OLED menampilkan `SPEKTRUM MARITIM` / `MENUNGGU SINYAL...` / `Belum ada data`; saat label valid dikirim lagi, tampilan dan LED langsung pulih | **Belum Dieksekusi Langsung di Sesi Ini** |
 
 ---
 
 ## 17. Keterbatasan Sistem dan Pengembangan Selanjutnya
 
 ### Keterbatasan Saat Ini
-1. **Validasi label bersifat *case-sensitive* dan exact match:** Pengirim pada laptop/PC harus mengirim persis `Normal`, `Constant Jamming`, atau `Periodic Jamming` dengan akhiran `\n`.
-2. **Panjang maksimum satu pesan Serial adalah 63 karakter** sesuai ukuran buffer `UKURAN_BUFFER_SERIAL = 64` di [input.cpp](src/input.cpp).
-3. **Komunikasi bersifat satu arah untuk data klasifikasi (PC → ESP32):** ESP32 mencetak log diagnostik ke Serial Monitor, namun belum ada protokol *acknowledgement* (ACK/NACK) terstruktur yang diproses oleh aplikasi pengirim.
-4. **Unit test watchdog ([tests/test_watchdog.cpp](tests/test_watchdog.cpp)) masih berupa simulasi lokal**, belum terhubung langsung ke fungsi produksi karena logika watchdog masih berada di dalam `loop()` pada [main.ino](src/main.ino).
+1. **Validasi label bersifat *case-sensitive* dan *exact match*:** Perangkat pengirim pada laptop/PC wajib mengirim teks persis `Normal`, `Constant Jamming`, atau `Periodic Jamming` yang diakhiri `\n` (atau `\r\n`).
+2. **Batas panjang pesan Serial `63` karakter:** Sesuai kapasitas `UKURAN_BUFFER_SERIAL = 64` pada [src/input.h](src/input.h) dan [src/input.cpp](src/input.cpp), baris yang lebih panjang akan ditandai *overflow* dan dibuang sampai `\n`.
+3. **Komunikasi data klasifikasi satu arah (PC → ESP32):** ESP32 menampilkan log status ke Serial Monitor, namun belum menerapkan protokol balasan terstruktur (*acknowledgement* ACK/NACK) untuk diproses oleh aplikasi pengirim.
+4. **Keterbatasan warna panel OLED SSD1306 `128x64` dual-color:** Panel OLED hanya mendukung piksel 1-bit (`ON`/`OFF`) dengan warna fisik tetap (kuning pada `y = 0..15` dan biru/cyan pada `y = 16..63`), sehingga variasi warna RGB penuh tidak dapat ditampilkan dan warna peringatan pada zona atas direpresentasikan melalui inversi teks hitam di atas pita kuning menyala.
+5. **Unit test watchdog masih berupa simulasi lokal:** [tests/test_watchdog.cpp](tests/test_watchdog.cpp) belum memanggil langsung fungsi dari `src/` karena logika timer timeout berada langsung di dalam `loop()` pada [src/main.ino](src/main.ino).
+6. **Eksekusi runtime unit test desktop dan uji Serial USB fisik belum terverifikasi** pada tahap pembaruan dokumentasi ini (baru kompilasi firmware `pio run` yang telah dibuktikan lulus).
 
 ### Pengembangan Selanjutnya
-1. Melakukan pengujian menyeluruh langsung pada perangkat keras ESP32 DOIT DevKit V1, OLED SSD1306, dan tiga LED menggunakan [tests/test_serial_usb.py](tests/test_serial_usb.py) maupun aplikasi pengirim klasifikasi sebenarnya.
-2. Mengekstrak logika watchdog di [main.ino](src/main.ino) ke modul terpisah agar `tests/test_watchdog.cpp` dapat menguji kode produksi secara langsung.
-3. Menambahkan indikator waktu/timestamp atau pencatatan log kejadian jamming apabila dibutuhkan pada tahap pengembangan berikutnya.
+1. Memasang compiler C++ desktop (`g++`) untuk mengeksekusi seluruh unit test pada folder `tests/` serta menjalankan pengujian langsung pada perangkat keras ESP32 menggunakan [tests/test_serial_usb.py](tests/test_serial_usb.py) dan Serial Monitor.
+2. Mengekstrak logika watchdog dari [src/main.ino](src/main.ino) ke modul tersendiri agar [tests/test_watchdog.cpp](tests/test_watchdog.cpp) dapat menguji kode produksi secara langsung, serta menyesuaikan konfigurasi `pio test` bila diperlukan.
+3. Melakukan uji ketahanan portabel menggunakan powerbank serta pengukuran konsumsi arus dan daya perangkat (saat kondisi menunggu dan saat OLED + LED menyala).
+4. Menambahkan pencatatan waktu/timestamp kejadian jamming apabila dibutuhkan pada integrasi sistem lanjutan.

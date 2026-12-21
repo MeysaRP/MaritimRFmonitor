@@ -9,106 +9,110 @@ Repository: <https://github.com/MeysaRP/MaritimRFmonitor>
 ## 1. Identitas Kelompok
 
 - **Kode Proyek PBL:** PBLIF3-PC06
+- **Judul Proyek:** Rancang Bangun Perangkat Portable Visualisasi Status Deteksi Jamming Spektrum Maritim Berbasis ESP32
 - **Anggota Kelompok:**
-  - **Meysa Ramelia Putri** — Penerimaan & validasi data USB Serial (`input.h`, `input.cpp`), pengujian komunikasi Serial USB, serta penyusunan dokumentasi (`README.md`).
-  - **Jelita Aulia** — Visualisasi OLED & indikator LED (`display.h`, `display.cpp`, `led.h`, `led.cpp`), logika watchdog, serta integrasi program utama (`main.ino`).
+  - **Meysa Ramelia Putri (3312501018)** — Penerimaan dan validasi data USB Serial (`src/input.h`, `src/input.cpp`), pengujian komunikasi Serial USB (`tests/test_input.cpp`, `tests/test_serial_usb.py`), serta penyusunan dokumentasi `README.md` (Bagian 1–12).
+  - **Jelita Aulia** — Visualisasi OLED dan indikator LED (`src/display.h`, `src/display.cpp`, `src/led.h`, `src/led.cpp`), logika watchdog, serta integrasi program utama (`src/main.ino`).
 
 ---
 
 ## 2. Latar Belakang dan Tujuan Proyek
 
-Gangguan spektrum frekuensi radio (*RF jamming*) pada komunikasi maritim dapat mengganggu pengiriman informasi navigasi dan keselamatan pelayaran. Dalam sistem pemantauan berbasis komputer/laptop, hasil klasifikasi kondisi spektrum perlu ditampilkan pada perangkat indikator lokal yang ringkas, mudah dibaca, dan responsif terhadap kondisi darurat maupun terputusnya koneksi data.
+Gangguan spektrum frekuensi radio (*RF jamming*) pada komunikasi maritim dapat menghambat penerimaan informasi navigasi dan keselamatan pelayaran. Pada sistem pemantauan spektrum berbasis komputer atau laptop, hasil klasifikasi kondisi spektrum perlu ditampilkan melalui perangkat indikator lokal yang portabel, ringkas, mudah dibaca, serta mampu memberikan peringatan cepat ketika terjadi gangguan ataupun saat aliran data terputus.
 
-**Tujuan proyek ini** adalah merancang dan mengimplementasikan perangkat visualisasi portabel berbasis mikrokontroler **ESP32 DOIT DevKit V1** yang menerima label hasil klasifikasi status jamming dari laptop/PC melalui **USB Serial**, lalu menampilkannya secara lokal melalui layar **OLED SSD1306 I2C** dan **tiga indikator LED** (Hijau, Merah, dan Kuning), lengkap dengan mekanisme **watchdog 5 detik** untuk mendeteksi hilangnya aliran data.
+**Tujuan proyek ini** adalah merancang dan membangun perangkat visualisasi status deteksi jamming berbasis mikrokontroler **ESP32 DOIT DevKit V1** yang menerima label klasifikasi dari laptop/PC melalui **USB Serial**, kemudian menampilkannya secara lokal pada layar **OLED SSD1306 I2C** dan **tiga indikator LED** (Hijau, Merah, dan Kuning), dilengkapi mekanisme **watchdog 5 detik** untuk mendeteksi ketiadaan data masuk.
 
 ---
 
 ## 3. Deskripsi serta Batasan Fungsi Sistem
 
-- Perangkat ESP32 berfungsi **khusus sebagai unit penerima dan visualisasi status lokal** dari hasil klasifikasi yang dikirim oleh perangkat eksternal (laptop/PC).
-- **ESP32 tidak melakukan akuisisi sinyal RF maupun klasifikasi/deteksi jamming AI secara langsung.**
-- Komunikasi antara laptop/PC dan ESP32 menggunakan **USB Serial** pada baud rate **115200 bps** (**bukan Wi-Fi**).
-- Program hanya menerima dan memproses tiga label status resmi secara *case-sensitive*:
+- Perangkat ESP32 berperan **khusus sebagai unit penerima dan visualisasi status lokal** atas hasil klasifikasi yang dikirim oleh perangkat eksternal (laptop/PC).
+- **ESP32 tidak melakukan akuisisi sinyal RF maupun proses deteksi atau klasifikasi jamming secara langsung.**
+- Jalur komunikasi antara laptop/PC dan ESP32 menggunakan **USB Serial** pada baud rate **115200 bps** (**tidak menggunakan Wi-Fi maupun Bluetooth**).
+- Sistem hanya memvalidasi dan memproses tiga label klasifikasi resmi secara *case-sensitive* (*exact match*):
   - `Normal`
   - `Constant Jamming`
   - `Periodic Jamming`
-- Input kosong maupun label yang tidak dikenali diabaikan dan **tidak** me-reset timer watchdog.
+- Data kosong, pesan yang melebihi batas buffer (`63` karakter), maupun label yang tidak dikenali akan diabaikan dan **tidak** me-reset timer watchdog.
+- Apabila modul OLED I2C tidak terdeteksi saat inisialisasi (`mulaiDisplay()`), perangkat mencatat peringatan pada Serial Monitor dan tetap menjalankan pembacaan Serial USB, indikator LED, serta watchdog.
 
 ---
 
 ## 4. Arsitektur Sistem
 
-Alur kerja sistem dari pengirim hingga indikator lokal:
+Alur kerja sistem dari perangkat pengirim hingga indikator visual lokal:
 
 ```text
-+-------------------+       USB Serial (115200 bps)       +------------------------+
-|                   |  Label: Normal / Constant Jamming   |                        |
-|     Laptop/PC     | -------- / Periodic Jamming ------> |  ESP32 DOIT DevKit V1  |
-| (Pengirim Status) |             (akhiran \n)            |    (Penerima & Logic)  |
-+-------------------+                                     +-----------+------------+
-                                                                      |
-                                        +-----------------------------+-----------------------------+
-                                        |                                                           |
-                                        v                                                           v
-                        +-------------------------------+                           +-------------------------------+
-                        |  OLED 0.96" SSD1306 (I2C 0x3C)|                           |         3 Indikator LED       |
-                        |  SDA: GPIO 21 | SCL: GPIO 22  |                           | Hijau: 25 | Merah: 26 | Kng:27|
-                        +-------------------------------+                           +-------------------------------+
++-------------------+       USB Serial (115200 bps)       +-------------------------+
+|                   |  Label: Normal / Constant Jamming   |                         |
+|     Laptop/PC     | -------- / Periodic Jamming ------> |  ESP32 DOIT DevKit V1   |
+| (Pengirim Status) |             (akhiran \n)            | (Penerima & Logika I/O) |
++-------------------+                                     +------------+------------+
+                                                                       |
+                                         +-----------------------------+-----------------------------+
+                                         |                                                           |
+                                         v                                                           v
+                        +---------------------------------+                         +---------------------------------+
+                        |  OLED 0.96" SSD1306 (I2C 0x3C)  |                         |         3 Indikator LED         |
+                        |   SDA: GPIO 21 | SCL: GPIO 22   |                         | Hijau: 25 | Merah: 26 | Kng: 27 |
+                        +---------------------------------+                         +---------------------------------+
 ```
 
 ---
 
 ## 5. Daftar Komponen Perangkat Keras
 
-Komponen yang digunakan sesuai konfigurasi kode dan spesifikasi perangkat:
+Komponen yang digunakan sesuai dengan rancangan rangkaian dan konfigurasi kode program pada repository:
 
 1. **Mikrokontroler:** ESP32 DOIT DevKit V1 (ESP-WROOM-32)
 2. **Layar Display:** OLED 0.96 inci SSD1306 I2C (resolusi `128x64`, alamat I2C `0x3C`)
 3. **Indikator Visual LED:**
-   - 1x LED Hijau (status `Normal`)
-   - 1x LED Merah (status `Constant Jamming`)
-   - 1x LED Kuning/Oranye (status `Periodic Jamming`)
-4. **Resistor pembatas arus LED** (sesuai rangkaian LED pada breadboard/PCB)
-5. **Kabel USB Data** (koneksi USB Serial Laptop/PC ke ESP32)
-6. **Laptop/PC** (pengirim label klasifikasi & sumber daya USB)
+   - 1 unit LED Hijau (indikator status `Normal`)
+   - 1 unit LED Merah (indikator status `Constant Jamming`)
+   - 1 unit LED Kuning/Oranye (indikator status `Periodic Jamming`)
+4. **Resistor pembatas arus LED** sesuai rangkaian perangkat keras
+5. **Kabel USB Data** untuk koneksi USB Serial sekaligus catu daya dari laptop/PC ke ESP32
+6. **Laptop/PC** sebagai pengirim label klasifikasi dan host Serial Monitor
 
 ---
 
 ## 6. Konfigurasi Pin
 
-Pemetaan pin GPIO ESP32 berdasarkan [main.ino](src/main.ino) dan [display.cpp](src/display.cpp):
+Pemetaan pin GPIO ESP32 berdasarkan [src/main.ino](src/main.ino) dan [src/display.cpp](src/display.cpp):
 
-| Komponen / Fungsi | Pin GPIO ESP32 | Keterangan |
+| Komponen / Fungsi | Pin / Antarmuka ESP32 | Keterangan |
 |---|---|---|
-| LED Hijau | `GPIO 25` | Menyala saat status `Normal` |
-| LED Merah | `GPIO 26` | Menyala saat status `Constant Jamming` |
-| LED Kuning / Oranye | `GPIO 27` | Menyala saat status `Periodic Jamming` |
-| OLED I2C `SDA` | `GPIO 21` | Jalur data I2C menuju SSD1306 (`0x3C`) |
-| OLED I2C `SCL` | `GPIO 22` | Jalur clock I2C menuju SSD1306 (`0x3C`) |
-| Komunikasi Data & Power | Port USB (UART0) | USB Serial `115200 bps` |
+| LED Hijau | `GPIO 25` | Aktif (`HIGH`) saat status `Normal` |
+| LED Merah | `GPIO 26` | Aktif (`HIGH`) saat status `Constant Jamming` |
+| LED Kuning / Oranye | `GPIO 27` | Aktif (`HIGH`) saat status `Periodic Jamming` |
+| OLED I2C `SDA` | `GPIO 21` | Jalur data I2C menuju modul OLED SSD1306 (`0x3C`) |
+| OLED I2C `SCL` | `GPIO 22` | Jalur clock I2C menuju modul OLED SSD1306 (`0x3C`) |
+| Komunikasi Data & Daya | Port USB (`UART0`) | USB Serial `115200 bps` |
 
 ---
 
 ## 7. Protokol Komunikasi Serial USB
 
 - **Antarmuka:** USB Serial (UART)
-- **Baud Rate:** `115200` bps (`8N1`)
-- **Format Pesan:** Satu label klasifikasi per baris, diakhiri karakter newline (`\n` atau `\r\n`).
-- **Mekanisme Pembacaan ([input.cpp](src/input.cpp)):**
-  - Pembacaan bersifat **non-blocking** karakter demi karakter agar tidak menghambat `loop()` maupun kerja watchdog.
-  - Karakter `\r` dan byte null (`\0`) diabaikan; spasi berlebih di awal/akhir baris dipangkas otomatis.
-  - Data belum dianggap lengkap sebelum karakter `\n` diterima.
-  - Kapasitas buffer baris adalah `64` byte (maksimum `63` karakter per pesan). Jika melebihi kapasitas, sisa karakter dibuang hingga `\n`, serial mencetak `"Data terlalu panjang, diabaikan."`, dan data tersebut tidak diproses.
-  - Baris kosong (`""` setelah trim) diabaikan.
-  - Label di luar tiga label resmi memicu pesan Serial `"Data tidak dikenal, diabaikan."` tanpa mengubah status LED/OLED dan tanpa me-reset watchdog.
+- **Baud Rate:** `115200` bps (`8N1`) dengan `Serial.setTimeout(100)` pada [src/main.ino](src/main.ino)
+- **Format Pesan:** Satu label klasifikasi per baris yang diakhiri karakter *newline* (`\n`, kompatibel dengan `\r\n`).
+- **Mekanisme Pembacaan ([src/input.cpp](src/input.cpp)):**
+  - Pembacaan dilakukan secara **non-blocking** karakter demi karakter di dalam `bacaStatus()` melalui `prosesKarakterSerial()`, sehingga tidak menghambat eksekusi `loop()` maupun pemantauan watchdog.
+  - Karakter *null* (`'\0'`) dan *carriage return* (`'\r'`) diabaikan agar kompatibel dengan akhiran baris `\n` maupun `\r\n`.
+  - Spasi atau karakter *whitespace* berlebih pada awal dan akhir baris dipangkas otomatis oleh fungsi `rapikanSpasi()`.
+  - Data parsial yang belum diakhiri karakter `\n` ditahan di buffer dan belum dikembalikan sebagai status lengkap.
+  - Kapasitas buffer baris (`UKURAN_BUFFER_SERIAL`) adalah `64` byte (maksimum `63` karakter pesan ditambah null-terminator). Jika panjang input melampaui batas tersebut, status `BARIS_OVERFLOW` dikembalikan, sisa karakter dibuang hingga `\n`, dan Serial mencetak `"Data terlalu panjang, diabaikan."`.
+  - Baris kosong (`""` setelah pemangkasan spasi) diabaikan tanpa mengubah status perangkat.
+  - Label di luar tiga label resmi memicu pesan Serial `"Data tidak dikenal, diabaikan."` di [src/main.ino](src/main.ino), tanpa mengubah status OLED/LED dan tanpa me-reset timer watchdog.
+  - Modul [src/input.h](src/input.h) dan [src/input.cpp](src/input.cpp) juga menyediakan fungsi `adalahLabelValid()` dan `parseLabelStatus()` untuk validasi serta konversi string label menjadi `enum StatusJamming`.
 
 ---
 
 ## 8. Penjelasan Tiga Label Klasifikasi
 
-1. **`Normal`**: Spektrum radio maritim berada dalam kondisi normal tanpa gangguan jamming.
-2. **`Constant Jamming`**: Terdeteksi sinyal gangguan jamming yang bersifat terus-menerus (*continuous/constant*).
-3. **`Periodic Jamming`**: Terdeteksi sinyal gangguan jamming yang muncul secara berkala/periodik.
+1. **`Normal`**: Kondisi spektrum frekuensi radio maritim berada dalam keadaan aman/normal tanpa indikasi gangguan jamming.
+2. **`Constant Jamming`**: Kondisi terdeteksinya gangguan jamming yang dipancarkan secara terus-menerus (*continuous/constant*).
+3. **`Periodic Jamming`**: Kondisi terdeteksinya gangguan jamming yang muncul secara berulang pada interval waktu tertentu (*periodic*).
 
 ---
 
@@ -147,40 +151,41 @@ MaritimRFmonitor/
 
 | File | Fungsi Utama |
 |---|---|
-| [src/main.ino](src/main.ino) | Program utama (`setup()` dan `loop()`): menginisialisasi Serial `115200`, pin GPIO LED, OLED, memproses status dari `bacaStatus()`, mengendalikan LED & OLED, serta menjalankan watchdog 5 detik. |
-| [src/input.h](src/input.h) & [src/input.cpp](src/input.cpp) | Penerimaan data USB Serial non-blocking berbasis buffer karakter hingga `\n` (`bacaStatus()`, `prosesKarakterSerial()`, `resetBufferSerial()`) serta validasi dan konversi label (`adalahLabelValid()`, `parseLabelStatus()`). |
-| [src/output.h](src/output.h) & [src/output.cpp](src/output.cpp) | Mendefinisikan `enum StatusJamming` (`NORMAL`, `CONSTANT_JAMMING`, `PERIODIC_JAMMING`, `STATUS_TIDAK_DIKENAL`) dan memetakan status ke string tampilan melalui `pesanStatus()`. |
-| [src/led.h](src/led.h) & [src/led.cpp](src/led.cpp) | Mendefinisikan struktur `StatusLED` (`hijau`, `merah`, `kuning`) dan pemetaan logika nyala LED melalui `indikatorLED()`. |
-| [src/display.h](src/display.h) & [src/display.cpp](src/display.cpp) | Driver OLED SSD1306 I2C `128x64` alamat `0x3C` (`mulaiDisplay()`, `tampilkanPesan()`, `tampilkanStatusOLED()`, `tampilkanMenungguSinyal()`). |
-| [tests/test_input.cpp](tests/test_input.cpp) | Pengujian logika buffering Serial, `\r\n`, data kosong, data parsial, overflow, serta validasi tiga label pada `input.cpp`. |
-| [tests/test_led.cpp](tests/test_led.cpp) | Pengujian pemetaan `indikatorLED()` untuk status Normal, Constant Jamming, Periodic Jamming, dan Unknown dengan `assert`. |
-| [tests/test_output.cpp](tests/test_output.cpp) | Pengujian string keluaran `pesanStatus()` dengan `assert`. |
+| [src/main.ino](src/main.ino) | Program utama (`setup()` dan `loop()`): menginisialisasi Serial `115200` (`=== PBLIF3-PC06 - Jamming Visualizer ===`), pin GPIO LED (`25`, `26`, `27`), dan OLED; memproses input dari `bacaStatus()`; memanggil `tampilkanStatus()`, `aturLED()`, dan `matikanSemuaLED()`; serta menjalankan logika watchdog `5000 ms`. |
+| [src/input.h](src/input.h) & [src/input.cpp](src/input.cpp) | Penerimaan data USB Serial non-blocking berbasis buffer `64` byte hingga `\n` (`bacaStatus()`, `prosesKarakterSerial()`, `resetBufferSerial()`) serta validasi dan konversi label (`adalahLabelValid()`, `parseLabelStatus()`). |
+| [src/output.h](src/output.h) & [src/output.cpp](src/output.cpp) | Mendefinisikan `enum StatusJamming` (`NORMAL`, `CONSTANT_JAMMING`, `PERIODIC_JAMMING`, `STATUS_TIDAK_DIKENAL`) dan mengonversi nilai status menjadi teks pesan melalui `pesanStatus()`. |
+| [src/led.h](src/led.h) & [src/led.cpp](src/led.cpp) | Mendefinisikan struktur `StatusLED` (`hijau`, `merah`, `kuning`) dan pemetaan kondisi nyala ketiga LED melalui fungsi *overload* `indikatorLED(StatusJamming)` dan `indikatorLED(int)`. |
+| [src/display.h](src/display.h) & [src/display.cpp](src/display.cpp) | Pengendali tampilan OLED SSD1306 I2C `128x64` (`0x3C`, SDA `GPIO 21`, SCL `GPIO 22`): mencakup `mulaiDisplay()`, `tampilkanNormalOLED()` (header `PEMANTAUAN SPEKTRUM`, ikon bitmap kapal `24x20` piksel, status `NORMAL` / `Status: Aman`, dan footer `VHF Ch: 16 AIS: OK`), `tampilkanConstantJammingOLED()`, `tampilkanPeriodicJammingOLED()`, `tampilkanMenungguSinyal()`, `tampilkanPesan()`, `tampilkanStatusOLED()`, serta cache status layar (`layarAktif`) agar OLED tidak digambar ulang jika tampilan tidak berubah. |
+| [tests/test_input.cpp](tests/test_input.cpp) | Pengujian unit logika buffering Serial, `\r\n`, data kosong, data parsial tanpa `\n`, pengiriman berulang, overflow buffer, serta validasi tiga label pada `input.cpp`. |
+| [tests/test_led.cpp](tests/test_led.cpp) | Pengujian unit pemetaan `indikatorLED()` untuk kondisi Normal, Constant Jamming, Periodic Jamming, dan Unknown menggunakan `assert`. |
+| [tests/test_output.cpp](tests/test_output.cpp) | Pengujian unit teks keluaran `pesanStatus()` menggunakan `assert`. |
 | [tests/test_watchdog.cpp](tests/test_watchdog.cpp) | Simulasi logika timeout watchdog 5 detik (kondisi awal, penerimaan sinyal, sebelum 5 detik, tepat/setelah 5 detik, dan pemulihan sinyal). |
-| [tests/test_serial_usb.py](tests/test_serial_usb.py) | Skrip Python untuk mengirim skenario uji label melalui port USB Serial langsung ke ESP32. |
-| [platformio.ini](platformio.ini) | Konfigurasi environment build PlatformIO (`esp32doit-devkit-v1`, framework `arduino`, `monitor_speed = 115200`, `lib_deps`). |
+| [tests/test_serial_usb.py](tests/test_serial_usb.py) | Skrip Python (`pyserial`) untuk mengirim rangkaian uji label melalui port USB Serial langsung ke ESP32. |
+| [platformio.ini](platformio.ini) | Konfigurasi build, upload, Serial Monitor, dan dependensi library PlatformIO untuk `esp32doit-devkit-v1`. |
+| [.gitignore](.gitignore) | Mengabaikan direktori hasil kompilasi PlatformIO (`.pio/`) agar tidak ikut ter-commit ke Git. |
 
 ---
 
 ## 11. Instalasi Software dan Library
 
-### Software yang Dibutuhkan
+### Perangkat Lunak yang Dibutuhkan
 1. **Visual Studio Code (VS Code)**
-2. **Ekstensi PlatformIO IDE** (`platformio.platformio-ide`)
-3. **Driver USB-to-UART ESP32** (CP210x atau CH340, sesuai chip USB pada board ESP32 DOIT DevKit V1)
-4. **Python 3 + `pyserial`** *(opsional, untuk menjalankan skrip `tests/test_serial_usb.py`; Python bawaan PlatformIO di `.platformio/penv` sudah menyertakan `pyserial`)*
+2. **Ekstensi PlatformIO IDE** (`platformio.platformio-ide`, tercantum pada [.vscode/extensions.json](.vscode/extensions.json))
+3. **Driver USB-to-UART ESP32** (Silicon Labs CP210x atau CH340, menyesuaikan chip USB-to-Serial pada board ESP32 DOIT DevKit V1)
+4. **Python 3 + `pyserial`** *(opsional, hanya diperlukan jika menjalankan skrip pengujian otomatis `tests/test_serial_usb.py`; lingkungan Python bawaan PlatformIO di `.platformio/penv` sudah menyertakan `pyserial`)*
 
 ### Library Arduino / PlatformIO
-Dideklarasikan otomatis di [platformio.ini](platformio.ini):
-- `adafruit/Adafruit GFX Library @ ^1.11.9`
+Seluruh library utama dideklarasikan pada `lib_deps` di [platformio.ini](platformio.ini) dan akan diunduh otomatis oleh PlatformIO saat proses build:
+- `adafruit/Adafruit GFX Library @ ^1.11.9` *(sudah mencakup font `Fonts/Org_01.h` yang dipakai oleh `src/display.cpp`)*
 - `adafruit/Adafruit SSD1306 @ ^2.5.9`
 - `Adafruit BusIO` *(terpasang otomatis sebagai dependensi Adafruit GFX/SSD1306)*
-- `Wire` *(bawaan framework Arduino ESP32)*
+- `Wire` *(pustaka I2C bawaan framework Arduino ESP32)*
 
 ---
 
-## 12. Cara Konfigurasi, Compile, dan Upload Firmware (PlatformIO)
+## 12. Cara Konfigurasi, Compile, dan Upload Firmware
 
-1. Pastikan konfigurasi [platformio.ini](platformio.ini) sudah sesuai:
+1. Pastikan file konfigurasi [platformio.ini](platformio.ini) di root repository berisi pengaturan berikut:
    ```ini
    [env:esp32doit-devkit-v1]
    platform = espressif32
@@ -199,17 +204,18 @@ Dideklarasikan otomatis di [platformio.ini](platformio.ini):
    ```powershell
    pio run
    ```
-   *(Jika `pio` belum terdaftar di `PATH` Windows, gunakan path lengkap: `& "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe" run`)*
+   *(Jika perintah `pio` belum terdaftar di `PATH` Windows, jalankan menggunakan path instalasi PlatformIO: `& "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe" run`)*
 3. **Upload firmware ke ESP32:**
-   Hubungkan ESP32 DOIT DevKit V1 ke laptop melalui kabel USB, lalu jalankan:
+   Hubungkan ESP32 DOIT DevKit V1 ke laptop menggunakan kabel USB data, pastikan port COM terdeteksi (misalnya `COM3`), lalu jalankan:
    ```powershell
-   pio run --target upload
+   pio run --target upload --upload-port COM3
    ```
-   *(Jika diperlukan, tambahkan `--upload-port COMx` sesuai port COM ESP32 pada Device Manager.)*
+   *(Sesuaikan `COM3` dengan port ESP32 pada Device Manager, atau jalankan `pio run --target upload` untuk deteksi port otomatis. Jika proses unggah berhenti di `Connecting...`, tekan dan tahan tombol **`BOOT`** pada board ESP32 selama 1–2 detik.)*
 4. **Buka Serial Monitor:**
    ```powershell
-   pio device monitor
+   pio device monitor --port COM3 --baud 115200
    ```
+   *(Dengan `monitor_eol = LF` dan `monitor_echo = yes` di `platformio.ini`, teks yang diketik tampil di layar dan diakhiri `\n` saat menekan Enter.)*
 
 ---
 
